@@ -1,0 +1,112 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*.pyc
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+*.egg
+*.egg-info/
+
+dist/
+build/
+.eggs/
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Environments
+.env
+.venv/
+.env/
+env/
+venv/
+ENV/
+env.bak/
+
+# Python specific artifacts
+.mlflow/
+.mypy_cache/
+.ruff_cache/
+
+# Data files
+*.csv
+*.tsv
+*.json
+*.h5
+*.hdf5
+*.npz
+*.npy
+*.parquet
+*.feather
+*.db
+*.sqlite
+
+# Model artifacts
+*.pth
+*.pt
+*.ckpt
+*.pkl
+models/
+checkpoints/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDE/editor directories
+.idea/
+.vscode/
+
+# Additional ignores for virtual environments, caches, and generated artifacts
+# Virtual environment directories (any depth)
+**/venv/
+**/.venv/
+**/env/
+**/.env/
+**/ENV/
+**/.conda/
+
+# Python cache directories (any depth)
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.cache/
+
+# Jupyter notebook checkpoints (any depth)
+**/.ipynb_checkpoints/
+
+# Data caches and generated artifact directories
+data/
+*.cache

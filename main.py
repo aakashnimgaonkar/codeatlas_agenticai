@@ -1,3 +1,5 @@
+#Entry Point
+
 import argparse
 import sys
 import traceback
