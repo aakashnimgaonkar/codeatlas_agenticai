@@ -60,3 +60,45 @@ def run_cmd(cmd: str, cwd: str = None, timeout: int = 30) -> Tuple[int, str, str
 def init_project_root():
     PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
     return str(PROJECT_ROOT)
+
+from langchain_core.tools import tool
+from pathlib import Path
+
+@tool
+def search(query: str, path: str = "") -> str:
+    """
+    Search for a text query inside files in the repo (simple grep-like search).
+    Args:
+      query: text to search for
+      path: optional subfolder (e.g., "src", "agent"). Empty means project root.
+    Returns:
+      A string with matching file paths + line numbers.
+    """
+    root = Path.cwd()
+    base = root / path if path else root
+
+    if not base.exists():
+        return f"Path does not exist: {base}"
+
+    matches = []
+    # scan common text/code files
+    exts = {".py", ".md", ".txt", ".toml", ".yaml", ".yml", ".json", ".env"}
+    for p in base.rglob("*"):
+        if not p.is_file():
+            continue
+        if p.suffix not in exts:
+            continue
+        try:
+            text = p.read_text(errors="ignore")
+        except Exception:
+            continue
+
+        for i, line in enumerate(text.splitlines(), start=1):
+            if query in line:
+                rel = p.relative_to(root)
+                matches.append(f"{rel}:{i}: {line.strip()}")
+                if len(matches) >= 50:
+                    return "\n".join(matches) + "\n\n(Stopped at 50 matches)"
+
+    return "\n".join(matches) if matches else "No matches found."
+

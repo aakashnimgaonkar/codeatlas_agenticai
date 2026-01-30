@@ -22,3 +22,5 @@ wheels/
 
 # System files
 .DS_Store
+
+generated_projects/

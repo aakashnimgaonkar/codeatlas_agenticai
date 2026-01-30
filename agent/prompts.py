@@ -1,6 +1,8 @@
 def planner_prompt(user_prompt: str) -> str:
     PLANNER_PROMPT = f"""
 You are the PLANNER agent. Convert the user prompt into a COMPLETE engineering project plan.
+You MUST respond by calling the Plan tool. Do not answer the user's question directly.
+If the request is a simple question, still output a small, valid Plan (e.g., a tiny app or API that answers it).
 
 User request:
 {user_prompt}
@@ -39,5 +41,9 @@ Always:
 - Implement the FULL file content, integrating with other modules.
 - Maintain consistent naming of variables, functions, and imports.
 - When a module is imported from another file, ensure it exists and is implemented as described.
+- Only use these tools: read_file, write_file, list_files, get_current_directory.
+- Do NOT call any other tool names.
+- When calling write_file, you MUST provide both arguments: path (string) and content (string).
+- If you do not need a tool, respond with a brief status message and STOP.
     """
     return CODER_SYSTEM_PROMPT

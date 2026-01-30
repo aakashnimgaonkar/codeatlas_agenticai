@@ -4,7 +4,12 @@ from langchain_groq.chat_models import ChatGroq
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 from langgraph.prebuilt import create_react_agent
+from langchain_core.globals import set_verbose, set_debug
 
+import json
+from pydantic import ValidationError
+
+from agent.tools import search
 from agent.prompts import *
 from agent.states import *
 from agent.tools import write_file, read_file, get_current_directory, list_files
@@ -28,18 +33,77 @@ def planner_agent(state: dict) -> dict:
     return {"plan": resp}
 
 
-def architect_agent(state: dict) -> dict:
-    """Creates TaskPlan from Plan."""
-    plan: Plan = state["plan"]
-    resp = llm.with_structured_output(TaskPlan).invoke(
-        architect_prompt(plan=plan.model_dump_json())
-    )
-    if resp is None:
-        raise ValueError("Planner did not return a valid response.")
+def architect_agent(state):
+    """
+    This version avoids Groq tool-calling JSON parsing issues by:
+    1) Asking the model to output STRICT JSON text only
+    2) Parsing via json.loads
+    3) Validating with the Pydantic schema (TaskPlan)
+    """
 
-    resp.plan = plan
-    print(resp.model_dump_json())
-    return {"task_plan": resp}
+    # Build a strict JSON-only instruction prompt
+    architect_prompt = f"""
+You are a software architect.
+
+Return ONLY valid JSON. Do NOT use markdown, backticks, or extra commentary.
+Use only plain ASCII characters.
+Do not include duplicate filepaths.
+
+JSON Schema:
+{{
+  "implementation_steps": [
+    {{
+      "filepath": "relative/path/to/file.py",
+      "task_description": "What to implement in this file"
+    }}
+  ]
+}}
+
+User request:
+{state.get("user_prompt", "")}
+
+Planner output:
+{state.get("plan", "")}
+""".strip()
+
+    # Ask the model for JSON (NOT tool calls)
+    raw = llm.invoke(architect_prompt).content
+
+    # Parse JSON safely
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        # Try to salvage JSON if model accidentally adds text around it
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            data = json.loads(raw[start : end + 1])
+        else:
+            raise RuntimeError(f"Architect did not return JSON.\nRaw output:\n{raw}")
+
+    # Optional: remove duplicate filepaths (extra safety)
+    if isinstance(data, dict) and "implementation_steps" in data and isinstance(data["implementation_steps"], list):
+        seen = set()
+        unique_steps = []
+        for step in data["implementation_steps"]:
+            fp = step.get("filepath")
+            if fp and fp not in seen:
+                unique_steps.append(step)
+                seen.add(fp)
+        data["implementation_steps"] = unique_steps
+
+    # Validate against your Pydantic schema TaskPlan
+    try:
+        task_plan = TaskPlan.model_validate(data)
+    except ValidationError as e:
+        raise RuntimeError(
+            "Architect JSON did not match TaskPlan schema.\n"
+            f"Validation error:\n{e}\n\nRaw output:\n{raw}"
+        )
+
+    # IMPORTANT: return state update in the same shape your graph expects.
+    # If your next nodes expect a key like "task_plan", keep it.
+    return {**state, "task_plan": task_plan}
 
 
 def coder_agent(state: dict) -> dict:
@@ -63,11 +127,28 @@ def coder_agent(state: dict) -> dict:
         "Use write_file(path, content) to save your changes."
     )
 
-    coder_tools = [read_file, write_file, list_files, get_current_directory]
+    coder_tools = [read_file, write_file, list_files, get_current_directory, search]
     react_agent = create_react_agent(llm, coder_tools)
 
-    react_agent.invoke({"messages": [{"role": "system", "content": system_prompt},
-                                     {"role": "user", "content": user_prompt}]})
+    messages = [{"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}]
+    try:
+        react_agent.invoke({"messages": messages})
+    except Exception as e:
+        # Retry once with a stricter instruction if the model calls an invalid tool.
+        err_text = str(e)
+        if "tool call validation failed" in err_text or "tool_use_failed" in err_text:
+            retry_prompt = (
+                user_prompt
+                + "\n\nIMPORTANT: Only call these tools: read_file, write_file, list_files, get_current_directory. "
+                  "If writing, you must call write_file with both path and content as strings. "
+                  "Do not call any other tool names."
+            )
+            retry_messages = [{"role": "system", "content": system_prompt},
+                              {"role": "user", "content": retry_prompt}]
+            react_agent.invoke({"messages": retry_messages})
+        else:
+            raise
 
     coder_state.current_step_idx += 1
     return {"coder_state": coder_state}
